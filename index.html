@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>প্রফেশনাল ইলেকট্রিক্যাল ক্যালকুলেটর</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://jsdelivr.net"></script>
+    <!-- Alpine.js CDN (রিঅ্যাক্টের মতো মোবাইলে কাজ করার জন্য) -->
+    <script defer src="https://jsdelivr.net"></script>
+</head>
+<body class="bg-gray-100 p-4 min-h-screen flex items-center justify-center">
+
+<div x-data="{
+    phase: 'single',
+    load: 0,
+    loadUnit: 'watt',
+    voltage: 220,
+    powerFactor: 0.8,
+    targetPF: 0.95,
+    distance: 10,
+    
+    get loadInWatts() {
+        if (!this.load) return 0;
+        if (this.loadUnit === 'kw') return this.load * 1000;
+        if (this.loadUnit === 'hp') return this.load * 746;
+        return this.load;
+    },
+    get current() {
+        if (!this.loadInWatts || !this.voltage) return 0;
+        let res = this.phase === 'single' ? (this.loadInWatts / this.voltage) : (this.loadInWatts / (1.732 * this.voltage * this.powerFactor));
+        return parseFloat(res.toFixed(2));
+    },
+    get ratedAmps() { return this.current * 1.25; },
+    get wireSpecs() {
+        let amp = this.ratedAmps;
+        if (amp === 0) return { size: 'N/A', resistance: 0 };
+        if (amp <= 10) return { size: '1.5 SQMM', resistance: 12.1 };
+        if (amp <= 16) return { size: '2.5 SQMM', resistance: 7.41 };
+        if (amp <= 25) return { size: '4 SQMM', resistance: 4.61 };
+        if (amp <= 32) return { size: '6 SQMM', resistance: 3.08 };
+        if (amp <= 40) return { size: '10 SQMM', resistance: 1.83 };
+        if (amp <= 63) return { size: '16 SQMM', resistance: 1.15 };
+        return { size: '25 SQMM', resistance: 0.727 };
+    },
+    get voltageDropInfo() {
+        if (!this.current || !this.distance || this.wireSpecs.size === 'N/A') return { drop: 0, percentage: 0 };
+        let lengthInKm = this.distance / 1000;
+        let drop = this.phase === 'single' ? (2 * this.current * this.wireSpecs.resistance * lengthInKm) : (1.732 * this.current * this.wireSpecs.resistance * lengthInKm);
+        let pct = (drop / this.voltage) * 100;
+        return { drop: parseFloat(drop.toFixed(2)), percentage: parseFloat(pct.toFixed(2)) };
+    },
+    get kvarRequired() {
+        if (!this.loadInWatts || !this.powerFactor || !this.targetPF || this.powerFactor >= this.targetPF) return 0;
+        let kw = this.loadInWatts / 1000;
+        let angle1 = Math.acos(this.powerFactor);
+        let angle2 = Math.acos(this.targetPF);
+        return parseFloat((kw * (Math.tan(angle1) - Math.tan(angle2))).toFixed(2));
+    },
+    getMCB(amp) {
+        if (amp === 0) return 'N/A';
+        if (amp <= 10) return '10A MCB';
+        if (amp <= 16) return '16A MCB';
+        if (amp <= 25) return '25A MCB';
+        if (amp <= 32) return '32A MCB';
+        if (amp <= 40) return '40A MCB';
+        if (amp <= 63) return '63A MCB';
+        return '100A MCB';
+    },
+    getContactor(amp) {
+        if (amp === 0) return 'N/A';
+        if (amp <= 9) return '9A Contactor';
+        if (amp <= 18) return '18A Contactor';
+        if (amp <= 32) return '32A Contactor';
+        if (amp <= 50) return '50A Contactor';
+        return '80A Contactor';
+    },
+    getSSR(amp) {
+        if (amp === 0) return 'N/A';
+        if (amp <= 10) return '10A SSR';
+        if (amp <= 25) return '25A SSR';
+        if (amp <= 40) return '40A SSR';
+        return '60A SSR';
+    }
+}" class="bg-white shadow-2xl rounded-3xl p-6 w-full max-w-2xl my-4">
+
+    <h1 class="text-2xl font-bold text-center mb-6 text-gray-800">লোড ক্যালকুলেটর (মোবাইল ভার্সন)</h1>
+
+    <!-- ইনপুট ফিল্ড সমূহ -->
+    <div class="grid gap-4 grid-cols-1 sm:grid-cols-2">
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">ফেজ টাইপ</label>
+            <select x-model="phase" class="w-full border rounded-xl p-3 bg-white">
+                <option value="single">সিঙ্গেল ফেজ (1Φ)</option>
+                <option value="three">থ্রি ফেজ (3Φ)</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">ভোল্টেজ (V)</label>
+            <input type="number" x-model.number="voltage" class="w-full border rounded-xl p-3">
+        </div>
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">দূরত্ব (মিটার)</label>
+            <input type="number" x-model.number="distance" class="w-full border rounded-xl p-3">
+        </div>
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">মোট লোড</label>
+            <div class="flex">
+                <input type="number" x-model.number="load" class="w-full border border-r-0 rounded-l-xl p-3" placeholder="লোডের পরিমাণ">
+                <select x-model="loadUnit" class="border rounded-r-xl p-3 bg-gray-50 font-semibold text-gray-600">
+                    <option value="watt">Watt</option>
+                    <option value="kw">kW</option>
+                    <option value="hp">HP</option>
+                </select>
+            </div>
+        </div>
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">বর্তমান PF</label>
+            <input type="number" step="0.01" x-model.number="powerFactor" class="w-full border rounded-xl p-3">
+        </div>
+        <div>
+            <label class="block text-xs font-bold uppercase text-gray-500 mb-1">টার্গেট PF</label>
+            <input type="number" step="0.01" x-model.number="targetPF" class="w-full border rounded-xl p-3">
+        </div>
+    </div>
+
+    <!-- ফলাফল ডিসপ্লে -->
+    <div class="mt-6 grid grid-cols-2 gap-3">
+        <div class="bg-blue-50 p-3 rounded-xl border border-blue-100">
+            <h2 class="text-xs font-bold text-blue-800">প্রকৃত কারেন্ট</h2>
+            <p class="text-xl font-black text-blue-900" x-text="current + ' A'"></p>
+        </div>
+        <div class="bg-green-50 p-3 rounded-xl border border-green-100">
+            <h2 class="text-xs font-bold text-green-800">তারের সাইজ</h2>
+            <p class="text-xl font-black text-green-900" x-text="wireSpecs.size"></p>
+        </div>
+        <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-100">
+            <h2 class="text-xs font-bold text-yellow-800">সার্কিট ব্রেকার</h2>
+            <p class="text-xl font-black text-yellow-900" x-text="getMCB(ratedAmps)"></p>
+        </div>
+        <div class="bg-purple-50 p-3 rounded-xl border border-purple-100">
+            <h2 class="text-xs font-bold text-purple-800">ম্যাগনেটিক কন্টাক্টর</h2>
+            <p class="text-xl font-black text-purple-900" x-text="getContactor(ratedAmps)"></p>
+        </div>
+        <div class="col-span-2 bg-indigo-50 p-3 rounded-xl border border-indigo-100 flex justify-between items-center">
+            <div>
+                <h2 class="text-xs font-bold text-indigo-800">PFI সাইজ (Capacitor Bank)</h2>
+                <p class="text-xl font-black text-indigo-900" x-text="kvarRequired + ' KVAR'"></p>
+            </div>
+        </div>
+        <div class="col-span-2 p-3 rounded-xl border flex justify-between items-center" :class="voltageDropInfo.percentage > 3 ? 'bg-orange-50 border-orange-200' : 'bg-teal-50 border-teal-200'">
+            <div>
+                <h2 class="text-xs font-bold" :class="voltageDropInfo.percentage > 3 ? 'text-orange-800' : 'text-teal-800'">ভোল্টেজ ড্রপ</h2>
+                <p class="text-xl font-black" :class="voltageDropInfo.percentage > 3 ? 'text-orange-900' : 'text-teal-900'" x-text="voltageDropInfo.drop + ' V (' + voltageDropInfo.percentage + '%)'"></p>
+            </div>
+            <span class="text-xs font-bold px-2 py-1 rounded" :class="voltageDropInfo.percentage > 3 ? 'bg-orange-200 text-orange-900' : 'bg-teal-200 text-teal-900'" x-text="voltageDropInfo.percentage > 3 ? '⚠️ ড্রপ বেশি' : '✅ নিরাপদ'"></span>
+        </div>
+        <div class="col-span-2 bg-red-50 p-3 rounded-xl border border-red-100">
+            <h2 class="text-xs font-bold text-red-800">এসএসআর (SSR) সাইজ</h2>
+            <p class="text-xl font-black text-red-900" x-text="getSSR(ratedAmps)"></p>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>
